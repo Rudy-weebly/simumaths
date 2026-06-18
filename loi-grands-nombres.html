@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loi des grands nombres — Simulation dé à 6 faces</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, Arial, sans-serif;
+    background: #f5f5f5;
+    color: #1a1a1a;
+    padding: 24px 16px;
+    min-height: 100vh;
+  }
+  .container { max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; color: #185FA5; }
+  .subtitle { font-size: 13px; color: #666; margin-bottom: 24px; }
+  .ctrl { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+  .ctrl label { font-size: 13px; color: #555; white-space: nowrap; }
+  .ctrl span { font-size: 13px; font-weight: 600; min-width: 40px; }
+  input[type=range] { accent-color: #185FA5; cursor: pointer; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  button {
+    padding: 8px 16px; border: 1px solid #ccc; border-radius: 8px;
+    background: #fff; cursor: pointer; font-size: 13px; font-weight: 500;
+    transition: background 0.15s;
+  }
+  button:hover { background: #eef4fb; border-color: #185FA5; color: #185FA5; }
+  button#btn-run { background: #185FA5; color: #fff; border-color: #185FA5; }
+  button#btn-run:hover { background: #0c4480; }
+  .info-bar {
+    font-size: 13px; color: #555; margin-bottom: 16px;
+    background: #e8f0fb; border-radius: 8px; padding: 10px 14px;
+  }
+  .info-bar strong { color: #185FA5; }
+  .stat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 24px; }
+  .face-card {
+    background: #fff; border-radius: 10px; padding: 12px 6px;
+    text-align: center; border: 1px solid #e0e0e0;
+  }
+  .face-card .num { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .face-card .lbl { font-size: 11px; color: #888; }
+  .face-card .freq { font-size: 13px; font-weight: 600; margin-top: 5px; }
+  .chart-wrap {
+    background: #fff; border-radius: 12px; border: 1px solid #e0e0e0;
+    padding: 16px; margin-bottom: 20px; position: relative; height: 300px;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  .legend span { font-size: 12px; color: #555; display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .legend-dash {
+    width: 20px; height: 2px; background: #888;
+    border-top: 2px dashed #888; flex-shrink: 0;
+  }
+  .note {
+    font-size: 12px; color: #888; background: #fafafa;
+    border-left: 3px solid #185FA5; padding: 10px 14px; border-radius: 0 8px 8px 0;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Loi des grands nombres</h1>
+  <p class="subtitle">Simulation d'un dé à 6 faces — les fréquences convergent vers la probabilité théorique 1/6 ≈ 16,7%</p>
+
+  <div class="ctrl">
+    <label>Vitesse :</label>
+    <input type="range" min="1" max="5" value="3" id="speed" step="1" style="width:110px;">
+    <span id="speed-out">×3</span>
+    <label style="margin-left:8px;">Lancers par clic :</label>
+    <input type="range" min="1" max="500" value="10" id="batch" step="1" style="width:110px;">
+    <span id="batch-out">10</span>
+  </div>
+
+  <div class="btn-row">
+    <button id="btn-run" onclick="toggleRun()">▶ Lancer en continu</button>
+    <button onclick="doStep()">+ <span id="batch-label">10</span> lancers</button>
+    <button onclick="reset()">↺ Recommencer</button>
+  </div>
+
+  <div class="info-bar">
+    Total de lancers : <strong id="total">0</strong>
+    &nbsp;|&nbsp; Probabilité théorique : <strong>1/6 ≈ 16,7%</strong>
+  </div>
+
+  <div class="stat-grid" id="faces"></div>
+
+  <div class="legend">
+    <span><span class="legend-dot" style="background:#378ADD"></span>Face 1</span>
+    <span><span class="legend-dot" style="background:#1D9E75"></span>Face 2</span>
+    <span><span class="legend-dot" style="background:#D85A30"></span>Face 3</span>
+    <span><span class="legend-dot" style="background:#BA7517"></span>Face 4</span>
+    <span><span class="legend-dot" style="background:#D4537E"></span>Face 5</span>
+    <span><span class="legend-dot" style="background:#534AB7"></span>Face 6</span>
+    <span><span class="legend-dash"></span>1/6 théorique</span>
+  </div>
+
+  <div class="chart-wrap">
+    <canvas id="chart" role="img" aria-label="Graphique de convergence des fréquences vers 1/6"></canvas>
+  </div>
+
+  <p class="note">
+    Au début, les fréquences sont très dispersées. Plus le nombre de lancers augmente, plus elles se rapprochent toutes de 16,7% : c'est la <strong>loi des grands nombres</strong>.
+  </p>
+
+</div>
+
+<script>
+const COLORS = ['#378ADD','#1D9E75','#D85A30','#BA7517','#D4537E','#534AB7'];
+let counts = [0,0,0,0,0,0];
+let total = 0;
+let running = false;
+let timer = null;
+let histX = [], histY = [[],[],[],[],[],[]];
+
+document.getElementById('speed').addEventListener('input', function() {
+  document.getElementById('speed-out').textContent = '×' + this.value;
+});
+document.getElementById('batch').addEventListener('input', function() {
+  document.getElementById('batch-out').textContent = this.value;
+  document.getElementById('batch-label').textContent = this.value;
+});
+
+function roll() { return Math.floor(Math.random() * 6); }
+
+function doStep() {
+  const n = parseInt(document.getElementById('batch').value);
+  for (let i = 0; i < n; i++) counts[roll()]++;
+  total += n;
+  document.getElementById('total').textContent = total.toLocaleString('fr-FR');
+  if (total > 0) {
+    histX.push(total);
+    for (let f = 0; f < 6; f++) histY[f].push(+(counts[f] / total * 100).toFixed(1));
+  }
+  updateFaces();
+  updateChart();
+}
+
+function updateFaces() {
+  const container = document.getElementById('faces');
+  container.innerHTML = '';
+  for (let f = 0; f < 6; f++) {
+    const freq = total > 0 ? (counts[f] / total * 100).toFixed(1) : '0.0';
+    const diff = total > 0 ? Math.abs(counts[f] / total * 100 - 100/6) : 0;
+    const col = diff < 2 ? '#1D9E75' : diff < 5 ? '#BA7517' : '#D85A30';
+    container.innerHTML += `<div class="face-card">
+      <div class="num" style="color:${COLORS[f]}">${f+1}</div>
+      <div class="lbl">${counts[f]} fois</div>
+      <div class="freq" style="color:${col}">${freq}%</div>
+    </div>`;
+  }
+}
+
+let chart;
+function initChart() {
+  const ctx = document.getElementById('chart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        ...COLORS.map((c, i) => ({
+          label: 'Face ' + (i+1),
+          data: [],
+          borderColor: c,
+          backgroundColor: 'transparent',
+          borderWidth: 1.8,
+          pointRadius: 0,
+          tension: 0.2,
+        })),
+        {
+          label: '1/6 ≈ 16,7%',
+          data: [],
+          borderColor: '#888',
+          borderDash: [6, 4],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          backgroundColor: 'transparent',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.dataset.label + ' : ' + (typeof ctx.raw === 'number' ? ctx.raw.toFixed(1) : ctx.raw) + '%'
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Nombre de lancers', color: '#888', font: { size: 11 } },
+          ticks: { maxTicksLimit: 8, color: '#888', font: { size: 10 },
+            callback: v => histX[v] >= 1000 ? (histX[v]/1000).toFixed(1)+'k' : histX[v] },
+          grid: { color: 'rgba(0,0,0,0.07)' }
+        },
+        y: {
+          min: 0, max: 50,
+          title: { display: true, text: 'Fréquence (%)', color: '#888', font: { size: 11 } },
+          ticks: { callback: v => v + '%', color: '#888', font: { size: 10 } },
+          grid: { color: 'rgba(0,0,0,0.07)' }
+        }
+      }
+    }
+  });
+}
+
+function updateChart() {
+  chart.data.labels = histX.map((v, i) => i);
+  for (let f = 0; f < 6; f++) chart.data.datasets[f].data = histY[f];
+  chart.data.datasets[6].data = histX.map(() => +(100/6).toFixed(2));
+  chart.update('none');
+}
+
+function toggleRun() {
+  running = !running;
+  document.getElementById('btn-run').textContent = running ? '⏸ Pause' : '▶ Lancer en continu';
+  if (running) loop();
+  else clearTimeout(timer);
+}
+
+function loop() {
+  if (!running) return;
+  doStep();
+  const delay = Math.max(50, 600 - parseInt(document.getElementById('speed').value) * 100);
+  timer = setTimeout(loop, delay);
+}
+
+function reset() {
+  running = false;
+  clearTimeout(timer);
+  document.getElementById('btn-run').textContent = '▶ Lancer en continu';
+  counts = [0,0,0,0,0,0];
+  total = 0; histX = []; histY = [[],[],[],[],[],[]];
+  document.getElementById('total').textContent = '0';
+  updateFaces();
+  chart.data.labels = [];
+  chart.data.datasets.forEach(d => d.data = []);
+  chart.update('none');
+}
+
+initChart();
+updateFaces();
+</script>
+</body>
+</html>
